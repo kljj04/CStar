@@ -86,7 +86,7 @@ Run()
 {
     Info "Launching Astar..."
     printf '\n'
-    "./${TARGET}"
+    QT_QPA_PLATFORM=xcb "./${TARGET}"
 }
 
 Format()
