@@ -1,7 +1,13 @@
 .idea/
 
+CPM_PACKAGES/
+.cpm/*
+!.cpm/cpm.lock
+Makefiles/CPMCONF.mk
+
 Build/
 cmake-build-*/
+Logs/
 
 *.o
 *.obj

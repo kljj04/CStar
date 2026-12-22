@@ -1,6 +1,6 @@
 # .clang-format
-# Astar Project
-# Copyright (C) 2026 Astar Developer kljj04
+# CStar Project
+# Copyright (C) 2026 CStar Developer kljj04
 
 BasedOnStyle: LLVM
 Language: Cpp
@@ -17,7 +17,13 @@ BinPackArguments: true
 BreakBeforeBraces: Allman
 SpaceBeforeParens: ControlStatements
 SpaceAfterCStyleCast: true
-AlignConsecutiveAssignments: None
+AlignConsecutiveAssignments:
+    Enabled: true
+    AcrossEmptyLines: false
+    AcrossComments: false
+    AlignCompound: false
+    AlignFunctionPointers: false
+    PadOperators: true
 AlignConsecutiveDeclarations:
     Enabled: true
     AcrossEmptyLines: false
