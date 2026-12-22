@@ -8,3 +8,5 @@
 
 VOID ButtonDrawLabel(TTF_Text *Text, FLOAT32 X, CONST SDL_FRect *Rect);
 VOID ButtonFillRounded(SDL_Renderer *Renderer, CONST SDL_FRect *Rect, FLOAT32 Radius);
+BOOLEAN ButtonIsHovered(SDL_Renderer *Renderer, CONST SDL_FRect *Rect, BOOLEAN *Held);
+VOID ButtonDrawSurface(SDL_Renderer *Renderer, CONST SDL_FRect *Rect, BOOLEAN Primary, BOOLEAN Enabled, BOOLEAN Hovered, BOOLEAN Pressed);

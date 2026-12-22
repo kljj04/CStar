@@ -5,9 +5,10 @@
 #include <Types.h>
 #include <UI/Theme.h>
 #include <UI/Layout.h>
+#include <UI/Explorer.h>
 #include <UI/Components/Button.h>
 #include <UI/Components/Dropdown.h>
-#include <UI/Modal.h>
+#include <UI/SettingsWindow.h>
 #include <UI/Splitter.h>
 #include <Graphics/Font.h>
 #include <Graphics/Icon.h>
@@ -37,7 +38,6 @@ STATIC SDL_FRect   MoreButton;
 STATIC SDL_FRect   MenuPopup;
 STATIC BOOLEAN     MenuOpen;
 STATIC BOOLEAN     MenuHovered;
-STATIC TTF_Text   *SidebarLabel;
 STATIC TTF_Text   *StatusLabel;
 
 STATIC VOID LayoutUpdate(VOID)
@@ -73,11 +73,11 @@ VOID LayoutInit(SDL_Renderer *Renderer)
 {
     FontInit(Renderer);
     IconInit(Renderer);
+    ExplorerInit();
 
     SettingsLabel = FontCreateText("Settings...");
     SettingsShortcut = FontCreateText("Ctrl+Alt+S");
     MenuLabel     = FontCreateText("CStar");
-    SidebarLabel = FontCreateText("Explorer");
     StatusLabel  = FontCreateText("Ready");
 
     ResizeCursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_W_RESIZE);
@@ -107,10 +107,9 @@ BOOLEAN LayoutHandleEvent(CONST SDL_Event *Event)
     if (Event->type == SDL_EVENT_KEY_DOWN && !Event->key.repeat && Event->key.key == SDLK_S && (Event->key.mod & SDL_KMOD_CTRL) && (Event->key.mod & SDL_KMOD_ALT))
     {
         MenuOpen = FALSE;
-        SidebarSplitter.Dragging = FALSE;
-        SidebarSplitter.Hovered = FALSE;
+        SplitterCancelDrag(&SidebarSplitter);
         LayoutUpdateCursor();
-        ModalOpen();
+        SettingsWindowOpen();
         return TRUE;
     }
 
@@ -152,7 +151,7 @@ BOOLEAN LayoutHandleEvent(CONST SDL_Event *Event)
 
             if (SDL_PointInRectFloat(&Point, &SettingsRow))
             {
-                ModalOpen();
+                SettingsWindowOpen();
             }
 
             return TRUE;
@@ -168,11 +167,19 @@ BOOLEAN LayoutHandleEvent(CONST SDL_Event *Event)
 
     LayoutUpdateCursor();
 
-    return Handled;
+    return Handled || ExplorerHandleEvent(SDL_GetWindowFromEvent(Event), Event, &Sidebar, &Editor);
 }
 
 STATIC VOID LayoutRenderMenu(SDL_Renderer *Renderer)
 {
+    BOOLEAN Held;
+    BOOLEAN Hovered = ButtonIsHovered(Renderer, &MoreButton, &Held);
+
+    if (Hovered || MenuOpen)
+    {
+        ButtonDrawSurface(Renderer, &MoreButton, FALSE, TRUE, Hovered, MenuOpen || (Hovered && Held));
+    }
+
     IconDrawMore(Renderer, MoreButton.x + 10.0f, MoreButton.y + 10.0f);
 
     if (!MenuOpen)
@@ -215,7 +222,7 @@ VOID LayoutRender(SDL_Renderer *Renderer)
     SDL_RenderLine(Renderer, 0, StatusBar.y, LayoutWidth, StatusBar.y);
 
     ButtonDrawLabel(MenuLabel, 16.0f, &MenuBar);
-    FontDraw(SidebarLabel, Sidebar.x + 12.0f, Sidebar.y + 12.0f);
+    ExplorerRender(Renderer, &Sidebar, &Editor);
     ButtonDrawLabel(StatusLabel, 12.0f, &StatusBar);
     IconDrawFolder(Renderer, 12.0f, ActivityBar.y + 8.0f);
 
@@ -225,7 +232,8 @@ VOID LayoutRender(SDL_Renderer *Renderer)
 
 VOID LayoutSetFont(TTF_Font *Font)
 {
-    TTF_Text *Labels[] = {MenuLabel, SidebarLabel, StatusLabel, SettingsLabel, SettingsShortcut};
+    ExplorerSetFont(Font);
+    TTF_Text *Labels[] = {MenuLabel, StatusLabel, SettingsLabel, SettingsShortcut};
 
     for (INT32 Index = 0; Index < (INT32) SDL_arraysize(Labels); Index++)
     {
@@ -238,11 +246,12 @@ VOID LayoutSetFont(TTF_Font *Font)
 
 VOID LayoutDestroy(VOID)
 {
-    ModalDestroy();
+    SplitterCancelDrag(&SidebarSplitter);
+    SettingsWindowDestroy();
     TTF_DestroyText(SettingsLabel);
     TTF_DestroyText(SettingsShortcut);
     TTF_DestroyText(MenuLabel);
-    TTF_DestroyText(SidebarLabel);
+    ExplorerDestroy();
     TTF_DestroyText(StatusLabel);
     IconDestroy();
     FontDestroy();

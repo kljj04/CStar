@@ -6,11 +6,13 @@
 #include <Config/Settings.h>
 #include <UI/Theme.h>
 
-#define FONT_UI_SIZE 20.0f
+#define FONT_UI_SIZE         20.0f
+#define FONT_SMALL_ICON_SIZE 12.0f
 
 STATIC TTF_Font       *PrimaryFont;
 STATIC TTF_Font       *FallbackFont;
 STATIC TTF_Font       *IconFont;
+STATIC TTF_Font       *SmallIconFont;
 STATIC TTF_TextEngine *TextEngine;
 STATIC BOOLEAN         FontInitialized;
 
@@ -32,6 +34,22 @@ TTF_Font *FontOpenFace(CONST CHAR8 *Path, INT32 Face)
 
     SDL_DestroyProperties(Properties);
     return Font;
+}
+
+SDL_Surface *FontRasterizeFace(CONST CHAR8 *Path, INT32 Face, CONST CHAR8 *Text)
+{
+    TTF_Font *Font = FontOpenFace(Path, Face);
+
+    if (Font && FallbackFont)
+    {
+        TTF_AddFallbackFont(Font, FallbackFont);
+    }
+
+    TTF_Font    *RenderFont = Font ? Font : (PrimaryFont ? PrimaryFont : FallbackFont);
+    SDL_Surface *Surface    = RenderFont ? TTF_RenderText_Blended(RenderFont, Text, 0, (SDL_Color) {THEME_FOREGROUND}) : NULLPTR;
+
+    TTF_CloseFont(Font);
+    return Surface;
 }
 
 VOID FontInit(SDL_Renderer *Renderer)
@@ -58,6 +76,7 @@ VOID FontInit(SDL_Renderer *Renderer)
         PrimaryFont = FontOpenFace(CompactPath, 0);
     }
     IconFont = FontOpenFace(CompactPath, 0);
+    SmallIconFont = TTF_OpenFont(CompactPath, FONT_SMALL_ICON_SIZE);
 
     FallbackFont = TTF_OpenFont("CStar/Assets/Fonts/Pretendard/Pretendard-Regular.otf", FONT_UI_SIZE);
 
@@ -106,9 +125,14 @@ TTF_Text *FontCreateTextForEngine(TTF_TextEngine *Engine, CONST CHAR8 *Text)
     return FontCreateWithFace(Engine, PrimaryFont ? PrimaryFont : FallbackFont, Text);
 }
 
-TTF_Text *FontCreateCheckboxMark(TTF_TextEngine *Engine)
+TTF_Text *FontCreateIconText(TTF_TextEngine *Engine, CONST CHAR8 *Text)
 {
-    return FontCreateWithFace(Engine, IconFont, "");
+    return FontCreateWithFace(Engine ? Engine : TextEngine, IconFont, Text);
+}
+
+TTF_Text *FontCreateSmallIconText(CONST CHAR8 *Text)
+{
+    return FontCreateWithFace(TextEngine, SmallIconFont, Text);
 }
 
 TTF_Font *FontSwapPrimary(TTF_Font *Font)
@@ -145,6 +169,8 @@ VOID FontDestroy(VOID)
     TTF_CloseFont(PrimaryFont);
     TTF_CloseFont(FallbackFont);
     TTF_CloseFont(IconFont);
+    TTF_CloseFont(SmallIconFont);
+    SmallIconFont = NULLPTR;
     IconFont = NULLPTR;
     PrimaryFont  = NULLPTR;
     FallbackFont = NULLPTR;

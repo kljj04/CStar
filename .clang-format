@@ -3,7 +3,6 @@
 # Copyright (C) 2026 CStar Developer kljj04
 
 BasedOnStyle: LLVM
-Language: Cpp
 IndentWidth: 4
 TabWidth: 4
 UseTab: Never
@@ -40,5 +39,3 @@ AlignConsecutiveMacros:
     PadOperators: false
 SortIncludes: false
 IndentCaseLabels: true
-AlwaysBreakTemplateDeclarations: Yes
-NamespaceIndentation: None

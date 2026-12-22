@@ -20,39 +20,91 @@ STATIC BOOLEAN SplitterHitTest(CONST SPLITTER *Splitter, CONST SDL_FRect *Bounds
     {
         FLOAT32 Position = Bounds->x + Splitter->Position;
 
-        return X >= Position - SPLITTER_HIT_SIZE &&
-               X <= Position + SPLITTER_HIT_SIZE &&
-               Y >= Bounds->y &&
-               Y <= Bounds->y + Bounds->h;
+        return X >= Position - SPLITTER_HIT_SIZE && X <= Position + SPLITTER_HIT_SIZE && Y >= Bounds->y && Y <= Bounds->y + Bounds->h;
     }
 
     FLOAT32 Position = Bounds->y + Splitter->Position;
 
-    return Y >= Position - SPLITTER_HIT_SIZE &&
-           Y <= Position + SPLITTER_HIT_SIZE &&
-           X >= Bounds->x &&
-           X <= Bounds->x + Bounds->w;
+    return Y >= Position - SPLITTER_HIT_SIZE && Y <= Position + SPLITTER_HIT_SIZE && X >= Bounds->x && X <= Bounds->x + Bounds->w;
 }
 
 VOID SplitterInit(SPLITTER *Splitter, FLOAT32 Position, FLOAT32 MinPosition, FLOAT32 MaxPosition, BOOLEAN Vertical)
 {
-    Splitter->MinPosition = MinPosition;
-    Splitter->MaxPosition = SDL_max(MinPosition, MaxPosition);
-    Splitter->Position    = SplitterClampPosition(Splitter, Position);
-    Splitter->DragOffset  = 0.0f;
-    Splitter->Vertical    = Vertical;
-    Splitter->Hovered     = FALSE;
-    Splitter->Dragging    = FALSE;
+    Splitter->MinPosition    = MinPosition;
+    Splitter->MaxPosition    = SDL_max(MinPosition, MaxPosition);
+    Splitter->Position       = SplitterClampPosition(Splitter, Position);
+    Splitter->DragOffset     = 0.0f;
+    Splitter->Vertical       = Vertical;
+    Splitter->Hovered        = FALSE;
+    Splitter->Dragging       = FALSE;
+    Splitter->PointerOutside = FALSE;
+}
+
+VOID SplitterCancelDrag(SPLITTER *Splitter)
+{
+    if (Splitter->Dragging)
+    {
+        SDL_Log("[Splitter] Cancelling drag");
+
+        if (!SDL_CaptureMouse(FALSE))
+        {
+            SDL_Log("[Splitter] Capture release failed: %s", SDL_GetError());
+        }
+
+        Splitter->Dragging = FALSE;
+    }
+
+    Splitter->Hovered = FALSE;
 }
 
 BOOLEAN SplitterHandleEvent(SPLITTER *Splitter, CONST SDL_Event *Event, CONST SDL_FRect *Bounds)
 {
+    if (Splitter->Dragging)
+    {
+        switch (Event->type)
+        {
+            case SDL_EVENT_MOUSE_MOTION:
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+            case SDL_EVENT_WINDOW_MOUSE_ENTER:
+            case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+            {
+                SDL_Window     *Window   = SDL_GetWindowFromEvent(Event);
+                SDL_WindowFlags Flags    = Window ? SDL_GetWindowFlags(Window) : 0;
+                BOOLEAN         Captured = (Flags & SDL_WINDOW_MOUSE_CAPTURE) != 0;
+
+                SDL_Log("[Splitter] Event=0x%X Captured=%d Outside=%d", (UINT32) Event->type, (INT32) Captured, (INT32) Splitter->PointerOutside);
+
+                break;
+            }
+
+            default:
+            {
+                break;
+            }
+        }
+    }
+
     switch (Event->type)
     {
         case SDL_EVENT_MOUSE_MOTION:
         {
             FLOAT32 X = Event->motion.x;
             FLOAT32 Y = Event->motion.y;
+
+            if (Splitter->Dragging)
+            {
+                SDL_Log("[Splitter] Motion X=%.2f Y=%.2f EventState=0x%X MouseState=0x%X", X, Y, (UINT32) Event->motion.state, (UINT32) SDL_GetMouseState(NULLPTR, NULLPTR));
+            }
+
+            if (Splitter->Dragging && !Splitter->PointerOutside && SDL_GetMouseFocus() == SDL_GetWindowFromEvent(Event) && !(Event->motion.state & SDL_BUTTON_LMASK) && !(SDL_GetMouseState(NULLPTR, NULLPTR) & SDL_BUTTON_LMASK))
+            {
+                SDL_Log("[Splitter] Drag cancelled by mouse state");
+
+                SplitterCancelDrag(Splitter);
+            }
 
             if (Splitter->Dragging)
             {
@@ -86,9 +138,24 @@ BOOLEAN SplitterHandleEvent(SPLITTER *Splitter, CONST SDL_Event *Event, CONST SD
 
             FLOAT32 Position = Splitter->Vertical ? X - Bounds->x : Y - Bounds->y;
 
-            Splitter->DragOffset = Position - Splitter->Position;
-            Splitter->Dragging   = TRUE;
-            Splitter->Hovered    = TRUE;
+            Splitter->DragOffset     = Position - Splitter->Position;
+            Splitter->Dragging       = TRUE;
+            Splitter->PointerOutside = FALSE;
+            Splitter->Hovered        = TRUE;
+
+            SDL_Log("[Splitter] Drag started: Driver=%s X=%.2f Y=%.2f", SDL_GetCurrentVideoDriver(), X, Y);
+
+            if (!SDL_CaptureMouse(TRUE))
+            {
+                SDL_Log("[Splitter] Mouse capture failed: %s", SDL_GetError());
+            }
+            else
+            {
+                SDL_Window     *Window = SDL_GetWindowFromEvent(Event);
+                SDL_WindowFlags Flags  = Window ? SDL_GetWindowFlags(Window) : 0;
+
+                SDL_Log("[Splitter] Capture requested: Captured=%d", (INT32) ((Flags & SDL_WINDOW_MOUSE_CAPTURE) != 0));
+            }
 
             return TRUE;
         }
@@ -100,23 +167,45 @@ BOOLEAN SplitterHandleEvent(SPLITTER *Splitter, CONST SDL_Event *Event, CONST SD
                 return FALSE;
             }
 
-            Splitter->Dragging = FALSE;
-            Splitter->Hovered  = SplitterHitTest(Splitter, Bounds, Event->button.x, Event->button.y);
+            SDL_Log("[Splitter] Left button released");
+
+            SplitterCancelDrag(Splitter);
+            Splitter->Hovered = SplitterHitTest(Splitter, Bounds, Event->button.x, Event->button.y);
 
             return TRUE;
         }
 
-        case SDL_EVENT_WINDOW_FOCUS_LOST:
+        case SDL_EVENT_WINDOW_MOUSE_ENTER:
         {
-            Splitter->Dragging = FALSE;
-            Splitter->Hovered  = FALSE;
+            SDL_Log("[Splitter] Mouse entered window");
+
+            Splitter->PointerOutside = FALSE;
 
             return FALSE;
         }
 
         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         {
-            Splitter->Hovered = FALSE;
+            SDL_Log("[Splitter] Mouse left window: Dragging=%d", (INT32) Splitter->Dragging);
+
+            Splitter->PointerOutside = TRUE;
+
+            if (!Splitter->Dragging)
+            {
+                Splitter->Hovered = FALSE;
+            }
+
+            return FALSE;
+        }
+
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+        {
+            SDL_Log("[Splitter] Window focus lost: Dragging=%d", (INT32) Splitter->Dragging);
+
+            if (!Splitter->Dragging)
+            {
+                Splitter->Hovered = FALSE;
+            }
 
             return FALSE;
         }

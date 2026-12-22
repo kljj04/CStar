@@ -52,7 +52,7 @@ STATIC INT32 SettingsGetDimension(CONST cJSON *Root, CONST CHAR8 *Key, INT32 Min
 
 CSTAR_SETTINGS SettingsLoad(VOID)
 {
-    CSTAR_SETTINGS Settings = {1280, 800, TRUE, CSTAR_FONT_PRETENDARD_MONO, 0, {0}};
+    CSTAR_SETTINGS Settings = {1280, 800, TRUE, CSTAR_FONT_PRETENDARD_MONO, 0, CSTAR_ICON_SIZE_DEFAULT, {0}};
     CHAR8         *Path     = SettingsGetPath();
 
     if (!Path)
@@ -74,6 +74,13 @@ CSTAR_SETTINGS SettingsLoad(VOID)
 
             Settings.Width  = SettingsGetDimension(Root, "Width", 640, Settings.Width);
             Settings.Height = SettingsGetDimension(Root, "Height", 480, Settings.Height);
+
+            Settings.IconSize = SettingsGetDimension(Root, "IconSize", CSTAR_ICON_SIZE_MIN, CSTAR_ICON_SIZE_DEFAULT);
+
+            if (Settings.IconSize > CSTAR_ICON_SIZE_MAX)
+            {
+                Settings.IconSize = CSTAR_ICON_SIZE_DEFAULT;
+            }
 
             Settings.Font = SettingsGetDimension(Root, "Font", CSTAR_FONT_PRETENDARD_MONO, Settings.Font);
 
@@ -137,7 +144,7 @@ STATIC cJSON *SettingsLoadForUpdate(CONST CHAR8 *Path)
     return Root;
 }
 
-BOOLEAN SettingsSaveFont(CONST CHAR8 *FontPath, INT32 FontFace)
+BOOLEAN SettingsSaveAppearance(CONST CHAR8 *FontPath, INT32 FontFace, INT32 IconSize)
 {
     CHAR8  *Path = SettingsGetPath();
     BOOLEAN Saved = FALSE;
@@ -147,7 +154,7 @@ BOOLEAN SettingsSaveFont(CONST CHAR8 *FontPath, INT32 FontFace)
         return FALSE;
     }
 
-    if (!FontPath || !*FontPath || SDL_strlen(FontPath) >= sizeof(((CSTAR_SETTINGS *) 0)->FontPath))
+    if ((FontPath && (!*FontPath || SDL_strlen(FontPath) >= sizeof(((CSTAR_SETTINGS *) 0)->FontPath))) || IconSize < CSTAR_ICON_SIZE_MIN || IconSize > CSTAR_ICON_SIZE_MAX)
     {
         SDL_free(Path);
         return FALSE;
@@ -157,10 +164,16 @@ BOOLEAN SettingsSaveFont(CONST CHAR8 *FontPath, INT32 FontFace)
 
     if (Root)
     {
-        cJSON_DeleteItemFromObjectCaseSensitive(Root, "FontPath");
-        cJSON_DeleteItemFromObjectCaseSensitive(Root, "FontFace");
+        cJSON_DeleteItemFromObjectCaseSensitive(Root, "IconSize");
+        BOOLEAN Added = cJSON_AddNumberToObject(Root, "IconSize", IconSize) != NULLPTR;
 
-        BOOLEAN Added = cJSON_AddStringToObject(Root, "FontPath", FontPath) && cJSON_AddNumberToObject(Root, "FontFace", FontFace);
+        if (FontPath && Added)
+        {
+            cJSON_DeleteItemFromObjectCaseSensitive(Root, "FontPath");
+            cJSON_DeleteItemFromObjectCaseSensitive(Root, "FontFace");
+            Added = cJSON_AddStringToObject(Root, "FontPath", FontPath) && cJSON_AddNumberToObject(Root, "FontFace", FontFace);
+        }
+
         CHAR8 *Json   = Added ? cJSON_Print(Root) : NULLPTR;
         CHAR8 *Temp = NULLPTR;
         CHAR8 *Slash = SDL_strrchr(Path, '/');
